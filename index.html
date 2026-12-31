@@ -47,15 +47,32 @@ body{margin:0;background:#edf2f6;font-family:system-ui,'Malgun Gothic',sans-seri
 
 <button class="card" id="rider">
 <strong>🏍️ 정비 접수하기</strong>
-<span>신규 등록 · 재방문 · PIN 재설정</span>
+<span>신규 등록 · 재방문 · 비밀번호 재설정</span>
 </button>
 
+<section class="card" id="maintenancePush" hidden style="cursor:default">
+<strong>🔔 내 오토바이 정비 알림</strong>
+<span>지난 정비 기록과 주행거리를 바탕으로 다음 점검 시기에 안내해 드립니다.</span>
+<p class="note" style="margin-top:10px">매일 달리는 오토바이, 엔진오일 교체 시기를 놓치지 않도록! 😉 기사 화면에서 로그인 후 정비 알림 받기를 눌러 주세요.</p>
+<form id="pushForm" hidden>
+
+<label for="pushUsage">주행 용도</label>
+<select id="pushUsage" required style="width:100%;padding:10px;font-size:15px;margin:8px 0">
+<option value="delivery">배달·업무용</option><option value="general">일반 주행</option>
+</select>
+<p class="note">정비 알림 받기를 누르면 정비 기록·추정 주행거리와 기기 알림 정보를 이용하는 데 동의하게 됩니다. 실제 주행거리와 오일 상태를 확인해 주세요. 원하면 언제든 연결을 끌 수 있습니다.</p>
+<button type="submit" class="install-button">정비 알림 받기</button>
+</form>
+<button type="button" id="pushDisable" style="margin-top:12px;background:#edf2f6;color:#17334d;border:0;padding:12px;border-radius:10px;width:100%;font-size:15px">내 기기 알림 끄기</button>
+<p id="pushStatus" class="note" role="status"></p>
+</section>
 <p id="error" class="error" role="status"></p>
 <p class="footer">BFLAB MOTORS</p>
 
 </main>
 
 <script src="config.js"></script>
+<script src="push-config.js"></script>
 <script>
 function go(role){
   const url=window.BFLAB_LINKS&&window.BFLAB_LINKS[role];
@@ -65,7 +82,7 @@ function go(role){
     return;
   }
 
-  window.location.assign(url);
+  window.location.assign(role==='rider' && window.BFLAB_prepareRiderLink ? window.BFLAB_prepareRiderLink(url) : url);
 }
 
 document.getElementById('rider').addEventListener('click',()=>go('rider'));
@@ -128,5 +145,6 @@ if(!installed())setTimeout(()=>{
 if('serviceWorker' in navigator)
   navigator.serviceWorker.register('./sw.js').catch(()=>{});
 </script>
+<script src="push.js" defer></script>
 </body>
 </html>
