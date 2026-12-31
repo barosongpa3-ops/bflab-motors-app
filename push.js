@@ -10,7 +10,7 @@
   const write=(k,v)=>{try{localStorage.setItem(k,v);return true}catch{return false}};
   const remove=k=>{try{localStorage.removeItem(k)}catch{}};
   const message=x=>{status.textContent=x};
-  let pair='',busy=false,msgPromise,desired=null;
+  let pair='',busy=false,msgPromise,workerPromise,tokenPromise,tokenAt=0,desired=null;
   const hasDevice=()=>/^[a-f0-9]{64}$/.test(read(STORE)||'');
   const registered=()=>read(LINKED)==='yes'&&hasDevice();
   const enabled=()=>registered()&&('Notification'in window)&&Notification.permission==='granted';
@@ -34,8 +34,12 @@
   window.addEventListener('hashchange',()=>{if(!busy)loadPair()});
   function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s)})}
   function messaging(){return msgPromise||=(async()=>{if(!window.firebase)await loadScript('https://www.gstatic.com/firebasejs/10.13.2/firebase-app-compat.js');if(!window.firebase.messaging)await loadScript('https://www.gstatic.com/firebasejs/10.13.2/firebase-messaging-compat.js');if(!firebase.apps.length)firebase.initializeApp(cfg.firebase);const m=firebase.messaging();m.onMessage(p=>message(p.notification?.title||'정비 알림이 도착했습니다.'));return m;})()}
-  function version(worker){return new Promise(resolve=>{if(!worker)return resolve(false);const ch=new MessageChannel(),timer=setTimeout(()=>resolve(false),1000);ch.port1.onmessage=e=>{clearTimeout(timer);resolve(e.data==='v6')};worker.postMessage('BFLAB_PUSH_VERSION',[ch.port2])})}
-  async function worker(){const reg=await navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'});try{await reg.update()}catch{}for(let i=0;i<6;i++){if(await version(reg.active))return reg;await new Promise(r=>setTimeout(r,600))}throw Error('앱 업데이트를 위해 새로고침 후 다시 연결해 주세요.')}
+  function version(worker){return new Promise(resolve=>{if(!worker)return resolve(false);const ch=new MessageChannel(),timer=setTimeout(()=>resolve(false),1000);ch.port1.onmessage=e=>{clearTimeout(timer);resolve(e.data==='v7')};worker.postMessage('BFLAB_PUSH_VERSION',[ch.port2])})}
+  function worker(){if(!workerPromise)workerPromise=(async()=>{const existing=await navigator.serviceWorker.getRegistration('./');if(existing&&await version(existing.active))return existing;const reg=await navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'});try{await reg.update()}catch{}for(let i=0;i<6;i++){if(await version(reg.active))return reg;await new Promise(r=>setTimeout(r,600))}throw Error('앱 업데이트를 위해 새로고침 후 다시 연결해 주세요.')})().catch(e=>{workerPromise=null;throw e});return workerPromise}
+  function getDeviceToken(){if(!tokenPromise||Date.now()-tokenAt>300000){tokenAt=Date.now();tokenPromise=Promise.all([worker(),messaging()]).then(([reg,m])=>m.getToken({vapidKey:cfg.vapidKey,serviceWorkerRegistration:reg})).catch(e=>{tokenPromise=null;throw e})}return tokenPromise}
+  // An already-authorized device can initialize in the background, but never
+  // create a new token while notifications are off without a new explicit opt-in.
+  if('Notification'in window&&Notification.permission==='granted'&&'serviceWorker'in navigator&&(valid(pair)||hasDevice())){if(registered())getDeviceToken().catch(()=>{});else Promise.all([worker(),messaging()]).catch(()=>{})}
   function post(fields){return new Promise((resolve,reject)=>{
     const requestId=hex(crypto.getRandomValues(new Uint8Array(16)));
     const frame=document.createElement('iframe');frame.name='bflab_push_'+requestId;frame.hidden=true;frame.title='정비 알림 설정 연결';document.body.appendChild(frame);
@@ -51,13 +55,13 @@
     const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1),standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
     if(ios&&!standalone)return message('아이폰은 홈 화면에 설치한 비플랩 앱으로 돌아가 알림 받기를 눌러 주세요. 설치 전이라면 홈 화면에 추가 후 기사 화면에서 다시 연결해 주세요.');
     setBusy(true,true);message('알림을 연결하고 있어요.');
-    try{const permission=await Notification.requestPermission();if(permission!=='granted')return message('알림은 선택 사항입니다. 원하시면 앱 설정에서 허용해 주세요.');
-      message('기기 연결 중…');const reg=await worker(),m=await messaging(),token=await m.getToken({vapidKey:cfg.vapidKey,serviceWorkerRegistration:reg});if(!token)throw Error('기기 연결 실패');
+    try{const permission=Notification.permission==='granted'?'granted':await Notification.requestPermission();if(permission!=='granted')return message('알림은 선택 사항입니다. 원하시면 앱 설정에서 허용해 주세요.');
+      message('기기 연결 중…');const token=await getDeviceToken();if(!token)throw Error('기기 연결 실패');
       const existing=read(STORE),secret=/^[a-f0-9]{64}$/.test(existing||'')?existing:hex(crypto.getRandomValues(new Uint8Array(32)));if(!write(STORE,secret))throw Error('기기 저장소를 허용해 주세요.');
       const code=pair;const result=await post({action:valid(code)?'pushSubscribe':'pushResubscribe',code,usage:usage.value,token,deviceSecret:secret,consent:'yes'});if(result!=='on')throw Error('connect failed');write(LINKED,'yes');remove(PENDING);pair='';message('정비 알림이 켜졌어요.');
     }catch(err){message(err?.message==='timeout'?'서버 응답을 확인하지 못했어요. 잠시 후 다시 시도해 주세요.':err?.message?.startsWith('앱 업데이트')?err.message:'알림 등록에 실패했어요. 네트워크와 알림 권한을 확인해 주세요.')}finally{setBusy(false)}
   }
-  async function disable(){if(busy)return;const secret=read(STORE);if(!secret){return message('이 기기의 연결 기록이 없습니다.')}setBusy(true,false);message('알림을 끄고 있어요.');try{const result=await post({action:'pushUnsubscribe',deviceSecret:secret});if(result!=='off')throw Error('disconnect failed');remove(LINKED);remove(PENDING);pair='';message('정비 알림을 껐어요.');try{const m=await messaging();await m.deleteToken()}catch{}}catch(e){message('알림 끄기 결과를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.')}finally{setBusy(false)}}
+  async function disable(){if(busy)return;const secret=read(STORE);if(!secret){return message('이 기기의 연결 기록이 없습니다.')}setBusy(true,false);message('알림을 끄고 있어요.');try{const result=await post({action:'pushUnsubscribe',deviceSecret:secret});if(result!=='off')throw Error('disconnect failed');remove(LINKED);remove(PENDING);pair='';message('정비 알림을 껐어요.');}catch(e){message('알림 끄기 결과를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.')}finally{setBusy(false)}}
   toggle.addEventListener('click',()=>enabled()?disable():enable());
   form.addEventListener('submit',e=>{e.preventDefault();if(!enabled())enable()});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)render()});
