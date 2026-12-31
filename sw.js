@@ -1,5 +1,5 @@
 
-const CACHE = 'bflab-shell-v4';
+const CACHE = 'bflab-shell-v5';
 
 const FILES = [
   './',
@@ -74,4 +74,4 @@ try {
   console.warn('Maintenance push unavailable');
 }
 
-self.addEventListener('message',e=>{if(e.data==='BFLAB_PUSH_VERSION'&&e.ports&&e.ports[0])e.ports[0].postMessage('v4');});
+self.addEventListener('message',e=>{if(e.data==='BFLAB_PUSH_VERSION'&&e.ports&&e.ports[0])e.ports[0].postMessage('v5');});
