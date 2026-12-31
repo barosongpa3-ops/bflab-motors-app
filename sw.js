@@ -1,12 +1,12 @@
 
-const CACHE = 'bflab-shell-v5';
+const CACHE = 'bflab-shell-v6';
 
 const FILES = [
   './',
   './index.html',
   './config.js',
   './push-config.js',
-  './push.js',
+  './push.js?v=6',
   './manifest.webmanifest',
   './icon-192-bflab.png',
   './icon-512-bflab.png'
@@ -74,4 +74,4 @@ try {
   console.warn('Maintenance push unavailable');
 }
 
-self.addEventListener('message',e=>{if(e.data==='BFLAB_PUSH_VERSION'&&e.ports&&e.ports[0])e.ports[0].postMessage('v5');});
+self.addEventListener('message',e=>{if(e.data==='BFLAB_PUSH_VERSION'&&e.ports&&e.ports[0])e.ports[0].postMessage('v6');});
