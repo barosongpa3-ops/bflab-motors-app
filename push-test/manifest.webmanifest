@@ -1,0 +1,22 @@
+{
+  "name": "비플랩모터스 알림 테스트",
+  "short_name": "정비알림 테스트",
+  "id": "./push-test",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#17334d",
+  "background_color": "#f1f5f9",
+  "icons": [
+    {
+      "src": "../icon-192-bflab.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "../icon-512-bflab.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
